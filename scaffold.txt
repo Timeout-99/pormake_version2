@@ -1,0 +1,22 @@
+.
+├── README.md
+├── pormake
+│   ├── pormake2
+│   │   ├── __init__.py
+│   │   ├── building_block.py
+│   │   ├── collision_checker.py
+│   │   ├── database.py
+│   │   ├── framework.py
+│   │   ├── local_structure.py
+│   │   ├── locator.py
+│   │   ├── log.py
+│   │   ├── scaler.py
+│   │   ├── symmetry.py
+│   │   ├── topology.py
+│   │   └── utils.py
+│   └── tests
+│       ├── MOF-5
+│       └── random_mof_generation
+└── scaffold.txt
+
+6 directories, 14 files
