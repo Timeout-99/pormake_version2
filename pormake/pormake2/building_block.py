@@ -1,68 +1,36 @@
-import numpy as np
 import copy
-import os
+
 import ase
 import ase.visualize
-from ase.utils import natural_cutoffs
+import numpy as np
+
+try:
+    from ase.utils import natural_cutoffs
+except Exception:
+    from ase.neighborlist import natural_cutoffs
+
 from .local_structure import LocalStructure
 from .log import logger
-from .utils import read_budiling_block_xyz, write_molecule_cif
-
+from .utils import (  # covalent_neighbor_list,
+    METAL_LIKE,
+    read_budiling_block_xyz,
+    write_molecule_cif,
+)
 
 class BuildingBlock:
     def __init__(self, bb_file, local_structure_func=None):
-        self.atoms = read_budiling_block_xyz(bb_file)
+        self.atoms = read_building_block_xyz(bb_file)
         self.name = self.atoms.info["name"]
         self.connection_point_indices = np.array(self.atoms.info["cpi"])
         self._bonds = self.atoms.info["bonds"]
         self._bond_types = self.atoms.info["bond_types"]
+        self._has_metal = None
         self.local_structure_func = local_structure_func
 
         self.check_bonds()
-        # metal 판별: 파일명이 'M'로 시작하면 metal로 간주
-        filename = os.path.basename(bb_file) if isinstance(bb_file, str) else ""
-        self.is_metal = filename.upper().startswith("M")
-        # 빠른 충돌검사용 대략 반경(원자 위치의 중심에서 최대 거리 + 마진)
-        self.bounding_radius = self._estimate_bounding_radius()
-        # 현재 변환(4x4): 단순히 추적용(필요시 업데이트)
-        self.transform = np.eye(4)
 
     def copy(self):
         return copy.deepcopy(self)
-
-    def _estimate_bounding_radius(self, margin=1.5):
-        """원자 위치의 중심으로부터 최대 거리 + margin(Å) 반환"""
-        pos = self.atoms.get_positions()
-        center = np.mean(pos, axis=0)
-        dists = np.linalg.norm(pos - center, axis=1)
-        return float(np.max(dists) + margin)
-
-    def rotate(self, axis, angle_deg, center=None):
-        """
-        axis: 길이 3 벡터
-        angle_deg: 회전 각도(도)
-        center: 회전 중심 좌표(없으면 connection points의 centroid 사용)
-        """
-        if center is None:
-            center = self.centroid
-
-        axis = np.asarray(axis, dtype=float)
-        if np.linalg.norm(axis) == 0.0:
-            raise ValueError("rotation axis must be non-zero")
-        axis = axis / np.linalg.norm(axis)
-        theta = np.deg2rad(angle_deg)
-        ax, ay, az = axis
-        K = np.array([[0, -az, ay], [az, 0, -ax], [-ay, ax, 0]], dtype=float)
-        R = np.eye(3) + np.sin(theta) * K + (1 - np.cos(theta)) * (K @ K)
-
-        pos = self.atoms.get_positions() - center
-        pos = pos @ R.T
-        pos = pos + center
-        self.atoms.set_positions(pos)
-        # transform 추적(간단 적용)
-        T = np.eye(4)
-        T[:3, :3] = R
-        self.transform = T @ self.transform
 
     def make_chiral_building_block(self):
         _bb = self.copy()
@@ -106,6 +74,23 @@ class BuildingBlock:
         dists = self.connection_points - self.centroid
         norms = np.linalg.norm(dists, axis=1)
         return norms
+
+    @property
+    def has_metal(self):
+        if self._has_metal is None:
+            inter = set(self.atoms.symbols) & set(METAL_LIKE)
+            return len(inter) != 0
+        else:
+            logger.debug("has_metal returns self._has_metal.")
+            return self._has_metal
+
+    @has_metal.setter
+    def has_metal(self, v):
+        if isinstance(v, bool) or (v is None):
+            logger.debug("New value is assigned for self._has_metal.")
+            self._has_metal = v
+        else:
+            raise Exception("Invalid value for has_metal.")
 
     @property
     def is_edge(self):
